@@ -1,0 +1,19 @@
+{
+  "name": "locodis",
+  "version": "1.0.0",
+  "description": "Cross-platform CLI wrapper that installs the prebuilt Locodis binary.",
+  "bin": {
+    "locodis": "bin/locodis.js"
+  },
+  "files": [
+    "bin",
+    "scripts"
+  ],
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "license": "ISC",
+  "engines": {
+    "node": ">=18"
+  }
+}

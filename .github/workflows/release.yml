@@ -1,0 +1,93 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - name: Build release artifacts
+        run: bash .github/scripts/build-release.sh "${GITHUB_REF_NAME}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/release/${{ github.ref_name }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist/release/${{ github.ref_name }}
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/release/${{ github.ref_name }}/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  npm:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Publish npm wrapper
+        working-directory: npm
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  homebrew:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist/release/${{ github.ref_name }}
+
+      - name: Checkout tap repo
+        uses: actions/checkout@v4
+        with:
+          repository: anujj10/homebrew-locodis
+          path: tap
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update formula
+        run: node .github/scripts/update-homebrew.mjs --version "${GITHUB_REF_NAME}" --checksums "dist/release/${GITHUB_REF_NAME}/checksums.txt" --output "tap/Formula/locodis.rb"
+
+      - name: Commit formula
+        working-directory: tap
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/locodis.rb
+          git commit -m "Update locodis ${GITHUB_REF_NAME}" || exit 0
+          git push
